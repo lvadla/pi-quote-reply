@@ -30,6 +30,7 @@
     "markdown.ts",
     "selection.ts",
     "README.md",
+    "CHANGELOG.md",
     "docs/usage.md",
     "docs/implementation.md"
   ],
