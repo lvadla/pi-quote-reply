@@ -30,8 +30,8 @@ See [controls and selection behavior](docs/usage.md) and [compatibility and impl
 With Node >=22.19.0:
 
 ```sh
-git clone https://github.com/lvadla/pi-quote.git
-cd pi-quote
+git clone https://github.com/lvadla/pi-quote-reply.git
+cd pi-quote-reply
 npm install
 pi install .
 ```

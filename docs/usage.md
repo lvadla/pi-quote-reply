@@ -1,4 +1,4 @@
-# Using pi-quote
+# Using pi-quote-reply
 
 Run `/quote` in fullscreen Pi to select a completed agent message.
 

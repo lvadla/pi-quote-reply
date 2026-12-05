@@ -4,11 +4,11 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/lvadla/pi-quote.git"
+    "url": "git+https://github.com/lvadla/pi-quote-reply.git"
   },
-  "homepage": "https://github.com/lvadla/pi-quote#readme",
+  "homepage": "https://github.com/lvadla/pi-quote-reply#readme",
   "bugs": {
-    "url": "https://github.com/lvadla/pi-quote/issues"
+    "url": "https://github.com/lvadla/pi-quote-reply/issues"
   },
   "description": "Quote agent messages and structurally selected Markdown from Pi's existing transcript.",
   "type": "module",
