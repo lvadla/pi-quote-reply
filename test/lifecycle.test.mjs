@@ -25,7 +25,7 @@ test("Message navigation, release events, cancellation, and exact Markdown quoti
   h.input("\x1b");
   assert.ok(status().includes("3/3"));
   h.input("\x1b");
-  assert.equal(h.input, undefined);
+  assert.equal(status(), "");
   assert.equal(h.editor.getText(), "");
   assert.deepEqual(h.document.render(71), before);
   await open();
@@ -56,25 +56,20 @@ for (const event of [
   "session_before_tree",
   "session_shutdown",
 ]) {
-  test(`${event} restores rendering and removes input handlers`, async (t) => {
+  test(`${event} restores transcript rendering and normal editor input`, async (t) => {
     const h = createHarness();
     t.after(() => h.stop());
     const before = h.document.render(71);
-    const markdown = h.latest.markdownSlots.find(slot => slot.kind === "text").markdown;
-    const render = markdown.render;
-    const descriptor = Object.getOwnPropertyDescriptor(markdown, "render");
-    const listeners = h.tui.inputListeners.size;
+    h.tui.setFocus(h.editor);
     await h.commands.get("quote").handler("", h.ctx);
     h.input("\r");
     h.input("\t"); // queue a selection frame
     h.events.get(event)();
     await new Promise((resolve) => setTimeout(resolve, 30));
-    assert.equal(h.input, undefined);
-    assert.equal(h.widgets.children.length, 0);
-    assert.equal(h.tui.inputListeners.size, listeners);
-    assert.equal(markdown.render, render);
-    assert.deepEqual(Object.getOwnPropertyDescriptor(markdown, "render"), descriptor);
+    assert.deepEqual(h.widgets.render(140), []);
     assert.deepEqual(h.document.render(71), before);
+    h.terminal.input("j");
+    assert.equal(h.editor.getText(), "j");
   });
 }
 

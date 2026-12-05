@@ -60,8 +60,9 @@ test("Quote decoration preserves Pi's text, wrapping, styles, and link targets",
   h.latest.updateContent(h.message(source));
   const original = new AssistantMessageComponent(h.message(source), true);
   assert.ok(appearance(original.render(42)).flat().some(cell => cell.link === "https://example.com"));
-  h.terminal.columns = 43;
-  const oldRender = h.old.render;
+  const widths = [43, 80];
+  h.terminal.columns = widths[0];
+  const unselected = new Map(widths.map(columns => [columns - 1, h.old.render(columns - 1)]));
   const compare = () => {
     h.input("\x1b[108;1:3u");
     h.tui.renderNow();
@@ -70,7 +71,7 @@ test("Quote decoration preserves Pi's text, wrapping, styles, and link targets",
     assert.deepEqual(after.map(stripTerminalSequences), before.map(stripTerminalSequences));
     assert.deepEqual(after.map(visibleWidth), before.map(visibleWidth));
     assert.deepEqual(appearance(after), appearance(before));
-    assert.equal(h.old.render, oldRender, "unselected message renderer stays untouched");
+    assert.deepEqual(h.old.render(width), unselected.get(width), "unselected message renders unchanged");
   };
   await h.commands.get("quote").handler("", h.ctx);
   compare();
@@ -78,7 +79,7 @@ test("Quote decoration preserves Pi's text, wrapping, styles, and link targets",
     h.input(key);
     compare();
   }
-  h.terminal.columns = 80;
+  h.terminal.columns = widths[1];
   h.tui.invalidate();
   compare();
 });

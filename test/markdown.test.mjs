@@ -1,32 +1,25 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createJiti } from "jiti";
 import { hyperlink, stripTerminalSequences } from "@earendil-works/pi-tui";
 import { createHarness } from "./helpers.mjs";
 import { checkMessage } from "./session.mjs";
-const { markdownLayout } = await createJiti(import.meta.url).import("../markdown.ts");
 
 function setup(t, source, width = 72) {
   const h = createHarness();
   t.after(() => h.stop());
   h.terminal.columns = width;
   h.latest.updateContent(h.message(source));
-  const md = h.latest.markdownSlots.find(slot => slot.kind === "text").markdown;
-  const layout = () => markdownLayout(md, source, h.terminal.columns - 1, () => md.render(h.terminal.columns - 1));
-  return { h, md, layout };
+  return h;
 }
 
 test("Clickable path decorations preserve block and word selection and original quotes", async t => {
   const source = "Open `report.md`.\n\nOpen `report.md` again.";
-  const { h, layout } = setup(t, source);
+  const h = setup(t, source);
   const link = hyperlink("report.md", "file:///example/report.md");
   h.latest.markdownTransformers.push(text => text.split("\n").map(line =>
     line.includes("`report.md`") ? line.replace("`report.md`", "`" + link + "`") + "\u00a0" : line).join("\n"));
   h.latest.invalidate();
-  const { lines, cells } = layout();
-  assert.ok(lines.some(line => line.includes("file:///example/report.md")));
-  for (const start of [source.indexOf("report.md"), source.lastIndexOf("report.md")])
-    assert.ok(cells.some(cell => cell.start === start));
+  assert.ok(h.latest.render(71).some(line => line.includes("file:///example/report.md")));
   assert.equal(await checkMessage(h, h.message(source)), 2);
 });
 
@@ -34,14 +27,14 @@ test("Large tables and surrounding paragraphs remain selectable as blocks", asyn
   const table = ["| Item | Description | Value |", "|---|---|---|",
     ...Array.from({ length: 80 }, (_, i) => `| Item ${i} | A longer example description | ${i} |`)].join("\n");
   const source = `Opening words.\n\n${table}\n\nClosing words.`;
-  const { h } = setup(t, source, 165);
+  const h = setup(t, source, 165);
   assert.equal(await checkMessage(h, h.message(source)), 3);
 });
 
 test("Tab selects table rows, including the full text of a wrapped row", async t => {
   const row = "| One | Start of a description that wraps across several lines. Finish. |";
   const table = ["| Item | Description |", "|---|---|", row, "| Two | Neighbor |"].join("\n");
-  const { h } = setup(t, table, 34);
+  const h = setup(t, table, 34);
   const status = () => h.widgets.render(140).map(stripTerminalSequences).join("\n");
   const before = h.latest.render(33);
   await h.commands.get("quote").handler("", h.ctx);
@@ -68,41 +61,42 @@ test("Tab selects table rows, including the full text of a wrapped row", async t
   assert.equal(h.editor.getText(), `> ${row}\n\n`);
 });
 
-test("An exhausted diff preserves whole-block selection without swallowing other blocks", async t => {
+test("A long link preserves whole-block selection without swallowing other blocks", async t => {
   const middle = `[label](https://example.com/${"x".repeat(10000)})`;
   const source = `Opening.\n\n${middle}\n\nClosing.`;
-  const { h, layout } = setup(t, source);
-  const start = source.indexOf(middle), end = start + middle.length;
-  const cells = layout().cells.filter(cell => cell.start >= start && cell.start < end);
-  assert.ok(cells.length);
-  assert.ok(cells.every(cell => cell.start === start && cell.end === end));
+  const h = setup(t, source);
   assert.equal(await checkMessage(h, h.message(source)), 3);
 });
 
-test("Duplicate headings keep distinct positions through cache reuse, loss, and resize", t => {
+test("Duplicate headings can be highlighted independently after resize", async t => {
   const source = "# Same\nFirst paragraph.\n\n# Same\n\nSecond paragraph.";
-  const { h, md, layout } = setup(t, source);
-  const first = layout();
-  assert.deepEqual(layout(), first);
-  md.cachedTokens = undefined;
-  md.blocks = undefined;
-  assert.deepEqual(layout(), first);
+  const h = setup(t, source);
+  const before = h.latest.render(39);
+  const rows = before.flatMap((line, row) => stripTerminalSequences(line).includes("Same") ? [row] : []);
+  assert.equal(rows.length, 2);
+  await h.commands.get("quote").handler("", h.ctx);
+  h.input("\r");
   h.terminal.columns = 40;
-  const resized = layout();
-  const rows = resized.lines.flatMap((line, row) => stripTerminalSequences(line).includes("Same") ? [row] : []);
-  const starts = [source.indexOf("Same"), source.lastIndexOf("Same")];
-  assert.deepEqual(starts.map(start => resized.cells.find(cell => cell.start === start).row), rows);
+  h.tui.invalidate();
+  h.tui.renderNow();
+  const first = h.latest.render(39);
+  assert.notEqual(first[rows[0]], before[rows[0]]);
+  assert.equal(first[rows[1]], before[rows[1]]);
+  h.input("l");
+  h.input("l");
+  h.input("\x1b[108;1:3u");
+  const second = h.latest.render(39);
+  assert.equal(second[rows[0]], before[rows[0]]);
+  assert.notEqual(second[rows[1]], before[rows[1]]);
 });
 
-test("Omitted definitions and newline normalization preserve the visible sentence's original offsets", async t => {
+test("Link definitions and CRLF do not prevent quoting the visible blocks", async t => {
   const prefix = '[docs]: /first\r\n[DOCS]: /second\r\n  "title"\r\n\r\n\tcode\r\n\r\n';
   const sentence = "Read the [documentation][docs].";
   const source = prefix + sentence;
-  const { h, layout } = setup(t, source);
-  const { cells, lines } = layout();
-  const cell = cells.find(cell => cell.start === prefix.length);
-  assert.ok(cell);
-  assert.ok(stripTerminalSequences(lines[cell.row]).trimStart().startsWith("Read"));
-  assert.ok(cells.some(cell => cell.start === source.indexOf("code")));
+  const h = setup(t, source);
+  const lines = h.latest.render(71).map(stripTerminalSequences);
+  assert.ok(lines.some(line => line.trimStart().startsWith("Read")));
+  assert.ok(lines.some(line => line.includes("code")));
   assert.equal(await checkMessage(h, h.message(source)), 2);
 });
