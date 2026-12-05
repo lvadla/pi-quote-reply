@@ -10,7 +10,7 @@ Requires Pi's fullscreen interface. Tested with Pi 1.5.0, without requiring that
 
 `markdown.ts` uses Pi's internal tokens, block cache, and block renderer to associate top-level blocks with source ranges and screen rows. Source offsets account for whitespace changes, omitted link definitions, and terminal decorations such as clickable file links. All non-whitespace Markdown characters must still agree in order; transformers that rewrite them are not mapped. Reconstructed rows must match Pi's output exactly.
 
-`selection.ts` uses `marked` to identify selection units and `diff` to map characters within each block. Top-level tables bypass matching. A block without a character mapping remains selectable as a whole. Character matching is still heuristic, especially for repeated text and display-only transformations.
+`selection.ts` uses `marked` to identify selection units and `diff` to map characters within each block. Top-level table rows are matched to Pi’s grid using its horizontal separators, so a row can span several screen lines. A block without a character mapping remains selectable as a whole. Character matching is still heuristic, especially for repeated text and display-only transformations.
 
 `rendering.ts` applies highlighting to rendered lines and formats original source as a quote.
 

@@ -1,6 +1,6 @@
-import { stripTerminalSequences, type Component } from "@earendil-works/pi-tui";
+import { stripTerminalSequences, visibleWidth, type Component } from "@earendil-works/pi-tui";
 import { Lexer, Tokenizer, type Token, type TokensList } from "marked";
-import { renderedCells, type Cell } from "./selection.ts";
+import { renderedCells, tableRows, type Cell } from "./selection.ts";
 
 type CachedBlock = { width: number; nextTokenType?: string; lines: string[]; highlightedCode: Map<string, string[]> };
 // Pi's private Markdown rendering contract. Occurrences come from token order,
@@ -89,6 +89,38 @@ function sourceSpans(text: string, tokens: TokensList) {
   return cursor === text.length ? spans : undefined;
 }
 
+// Pi draws a horizontal separator between logical rows, even when cells wrap.
+function tableCells(source: string, lines: string[]): Cell[] | undefined {
+  const rows = tableRows(source);
+  const grid = lines.map((line, row) => {
+    const plain = stripTerminalSequences(line);
+    const text = plain.trim();
+    return { text, row, column: visibleWidth(plain.slice(0, plain.length - plain.trimStart().length)), width: visibleWidth(text) };
+  }).filter(line => line.text);
+  if (!rows.length || !grid[0]?.text.startsWith("┌") || !grid.at(-1)?.text.startsWith("└")) return;
+  const cells: Cell[] = [], borders: Cell[] = [];
+  const whole = { start: rows[0].start, end: source.trimEnd().length };
+  let index = 0, hasLine = false;
+  for (const { text, ...line } of grid.slice(1, -1)) {
+    if (text.startsWith("├")) {
+      if (!hasLine) return;
+      borders.push({ ...line, ...whole });
+      index++;
+      hasLine = false;
+    } else {
+      const range = rows[index];
+      if (!range || !text.startsWith("│ ") || !text.endsWith(" │")) return;
+      cells.push({ ...line, start: range.start, end: range.end });
+      hasLine = true;
+    }
+  }
+  if (!hasLine || index + 1 !== rows.length) return;
+  for (const { text: _, ...line } of [grid[0], grid.at(-1)!]) {
+    borders.push({ ...line, ...whole });
+  }
+  return [...cells, ...borders];
+}
+
 export function markdownLayout(component: Component, source: string, width: number, render: () => string[]) {
   const md = component as Markdown;
   let lines = render();
@@ -129,7 +161,10 @@ export function markdownLayout(component: Component, source: string, width: numb
     row += block.lines.length;
   }
   if (row + md.paddingY !== lines.length) return unavailable();
-  const cells = regions.flatMap(region => renderedCells(region.source, region.lines, region.table)
-    .map(cell => ({ ...cell, start: cell.start + region.start, end: cell.end + region.start, row: cell.row + region.row })));
+  const cells = regions.flatMap(region => {
+    const mapped = (region.table ? tableCells(region.source, region.lines) : undefined)
+      ?? renderedCells(region.source, region.lines, region.table);
+    return mapped.map(cell => ({ ...cell, start: cell.start + region.start, end: cell.end + region.start, row: cell.row + region.row }));
+  });
   return { lines, cells };
 }

@@ -41,7 +41,7 @@ test("Unit counts, overlapping levels, and nested lists", () => {
   }
 });
 
-test("Mixed Markdown blocks, list items, code lines, and atomic tables", () => {
+test("Mixed Markdown blocks, list items, code lines, and tables", () => {
   const demo =
     'Try the six blocks below. This is the first paragraph.\n\n- Apples are crisp.\n- Bananas are sweet.\n- Cherries are small.\n\nThis paragraph has two sentences. Select either one.\n\n```js\nconst fruit = "apple";\nconsole.log(fruit);\n```\n\n> This is a blockquote. It has two sentences.\n\n| Fruit | Color |\n| --- | --- |\n| Apple | Red |\n| Banana | Yellow |';
   const blockModel = new SmartSelection(demo);
@@ -65,7 +65,8 @@ test("Mixed Markdown blocks, list items, code lines, and atomic tables", () => {
     if (i < 5) blockModel.moveUnit(1);
   }
   blockModel.shrink();
-  assert.equal(blockModel.current.kind, "block", "table stays atomic");
+  assert.equal(blockModel.text, "| Fruit | Color |");
+  blockModel.expand();
   for (let i = 0; i < 4; i++) blockModel.moveUnit(-1);
   blockModel.shrink();
   assert.equal(blockModel.current.kind, "list item");

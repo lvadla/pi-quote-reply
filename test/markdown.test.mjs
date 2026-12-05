@@ -30,19 +30,42 @@ test("Clickable path decorations preserve block and word selection and original 
   assert.equal(await checkMessage(h, h.message(source)), 2);
 });
 
-test("Large tables have direct source ranges; surrounding paragraphs remain selectable", async t => {
+test("Large tables and surrounding paragraphs remain selectable as blocks", async t => {
   const table = ["| Item | Description | Value |", "|---|---|---|",
     ...Array.from({ length: 80 }, (_, i) => `| Item ${i} | A longer example description | ${i} |`)].join("\n");
   const source = `Opening words.\n\n${table}\n\nClosing words.`;
-  const { h, layout } = setup(t, source, 165);
-  const { lines, cells } = layout();
-  const start = source.indexOf(table), end = start + table.length;
-  const tableCells = cells.filter(cell => cell.start >= start && cell.start < end);
-  assert.ok(tableCells.length);
-  assert.ok(tableCells.every(cell => cell.start === start && cell.end === end));
-  const closing = cells.find(cell => cell.start === source.indexOf("Closing"));
-  assert.ok(stripTerminalSequences(lines[closing.row]).includes("Closing"));
+  const { h } = setup(t, source, 165);
   assert.equal(await checkMessage(h, h.message(source)), 3);
+});
+
+test("Tab selects table rows, including the full text of a wrapped row", async t => {
+  const row = "| One | Start of a description that wraps across several lines. Finish. |";
+  const table = ["| Item | Description |", "|---|---|", row, "| Two | Neighbor |"].join("\n");
+  const { h } = setup(t, table, 34);
+  const status = () => h.widgets.render(140).map(stripTerminalSequences).join("\n");
+  const before = h.latest.render(33);
+  await h.commands.get("quote").handler("", h.ctx);
+  h.input("\r");
+  h.input("\t");
+  assert.match(status(), /Table row 1\/3/);
+  h.input("j");
+  h.input("\x1b[106;1:3u");
+  assert.match(status(), /Table row 2\/3/);
+  const selected = h.latest.render(33);
+  const lineWith = text => before.findIndex(line => stripTerminalSequences(line).includes(text));
+  const first = lineWith("Start"), last = lineWith("Finish."), neighbor = lineWith("Neighbor");
+  assert.ok(first >= 0 && last > first && neighbor > last);
+  assert.notEqual(selected[first], before[first]);
+  assert.notEqual(selected[last], before[last]);
+  assert.equal(selected[neighbor], before[neighbor]);
+  h.input("j");
+  assert.match(status(), /Table row 3\/3/);
+  h.input("h");
+  h.input("\x1b[Z");
+  assert.match(status(), /Block 1\/1/);
+  h.input("\t");
+  h.input("\r");
+  assert.equal(h.editor.getText(), `> ${row}\n\n`);
 });
 
 test("An exhausted diff preserves whole-block selection without swallowing other blocks", async t => {

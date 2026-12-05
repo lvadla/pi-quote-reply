@@ -25,13 +25,13 @@ Run `/quote` in fullscreen Pi to select a completed agent message.
 | Escape | Return to message selection |
 | Ctrl+C | Cancel |
 
-Text selection starts at the first block. Use Tab to select smaller passages, such as sentences or words. To quote the whole message, expand with Shift+Tab until it is selected.
+Text selection starts at the first block. Use Tab to select smaller passages, such as sentences or words. On a table, Tab selects the header row; use the navigation keys to select another row. Shift+Tab returns to the whole table. A row quote contains just that row’s Markdown, not a standalone table. To quote the whole message, expand with Shift+Tab until it is selected.
 
 Enter inserts the selected Markdown as a blockquote, with the cursor below it. Write your reply and use Pi's normal controls to send or queue it.
 
 ## Availability and limitations
 
 - You can quote completed messages while the agent works. New messages become selectable automatically once completed.
-- Thinking and tool results are not selectable. Tables can only be selected as whole blocks. If a block's text mapping fails, you can still select the whole block and move to other blocks.
+- Thinking and tool results are not selectable. If a block's text mapping fails, you can still select the whole block and move to other blocks. This includes tables that Pi displays as raw Markdown when the terminal is too narrow.
 - Successful compaction closes selection when Pi rebuilds the transcript.
 - Partial quotes can contain incomplete Markdown syntax. Matching rendered text to source is heuristic; transformed content such as rendered math may map incorrectly. Check the inserted quote before sending.

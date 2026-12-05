@@ -12,7 +12,7 @@ const size = (range: Range) => range.end - range.start;
 const level = (range: Range) => ({
   word: 0, "inline code": 1, link: 1, "bold text": 1, "italic text": 1, "struck text": 1,
   sentence: 2, "code line": 2, paragraph: 3, heading: 3, "list item": 4,
-  list: 5, "code block": 5, table: 5, blockquote: 6, block: 6, section: 7, "whole agent message": 8,
+  list: 5, "code block": 5, "table row": 4, table: 5, blockquote: 6, block: 6, section: 7, "whole agent message": 8,
 }[range.kind] ?? 0);
 
 
@@ -47,7 +47,7 @@ export function align(source: string, displayed: string): Map<number, number> {
 export function renderedCells(source: string, lines: string[], atomic = false): Cell[] {
   const plain = lines.map(stripTerminalSequences);
   const mapping = atomic ? new Map<number, number>() : align(source, plain.join("\n"));
-  // Tables bypass the diff. A failed diff also retains whole-block selection,
+  // If a table grid or a diff cannot be mapped, retain whole-block selection
   // without manufacturing word positions or blocking navigation past it.
   const whole = { start: source.length - source.trimStart().length, end: source.trimEnd().length };
   const cells: Cell[] = [];
@@ -64,6 +64,16 @@ export function renderedCells(source: string, lines: string[], atomic = false): 
     offset += line.length + 1;
   });
   return cells;
+}
+
+// GFM tables have one source line per row, except the alignment delimiter.
+export function tableRows(source: string): Range[] {
+  return [...source.matchAll(/[^\r\n]+/g)].flatMap((match, i) => {
+    const line = match[0], trimmed = line.trim();
+    if (i === 1 || !trimmed) return [];
+    const start = match.index + line.length - line.trimStart().length;
+    return [{ start, end: start + trimmed.length, kind: "table row" }];
+  });
 }
 
 export class SmartSelection {
@@ -113,7 +123,13 @@ export class SmartSelection {
           link: "link", strong: "bold text", em: "italic text", del: "struck text" } as Record<string, string>)[token.type];
         if (kind) add(start, end, topLevel ? "block" : kind);
         const any = token as any;
-        if (token.type === "table") continue; // Table layout can reorder cells when wrapped: keep it atomic.
+        if (token.type === "table") {
+          if (topLevel) for (const row of tableRows(token.raw)) {
+            const rowStart = map[row.start], rowEnd = map[row.end - 1];
+            if (rowStart !== undefined && rowEnd !== undefined) add(rowStart, rowEnd + 1, row.kind);
+          }
+          continue;
+        }
         if (token.type === "list") build(any.items, token.raw, map);
         else if (Array.isArray(any.tokens) && any.tokens.length) {
           if (["paragraph", "heading", "text"].includes(token.type)) {
