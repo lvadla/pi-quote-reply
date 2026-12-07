@@ -15,15 +15,11 @@ Run `/reload` in Pi after installing.
 > [!NOTE]
 > Requires fullscreen mode.
 
-Run `/quote`, choose a message with the arrow keys or `h/j/k/l`, and press Enter. Use Tab to shrink the selection, Shift+Tab to expand it, and Enter to insert the quote. Escape goes back or cancels.
+Run `/quote`, choose a message with the arrow keys or `h/j/k/l`, and press Enter. Use Tab to select smaller units and Shift+Tab to select larger units. Hold Shift while navigating to extend the quote across units at the current level. Enter inserts the quote; Escape goes back or cancels.
 
 Works while the agent is running. Newly completed messages become selectable without reopening `/quote`. Write your reply below the quote and use Pi's normal controls to send or queue it.
 
 See [controls and selection behavior](docs/usage.md) and [compatibility and implementation](docs/implementation.md).
-
-## Planned features
-
-- **Multi-word selection (under consideration):** hold Shift with Left/Right or H/L to extend a word selection across a phrase.
 
 ## Development
 

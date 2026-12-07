@@ -12,6 +12,8 @@ Requires Pi's fullscreen interface. Tested with Pi 1.5.0, without requiring that
 
 `selection.ts` uses `marked` to identify selection units and `diff` to map characters within each block. Top-level table rows are matched to Pi’s grid using its horizontal separators, so a row can span several screen lines. A block without a character mapping remains selectable as a whole. Character matching is still heuristic, especially for repeated text and display-only transformations.
 
+The selection model keeps the active navigation unit and caret separate from the full quote range. Shift+movement retains a fixed starting unit and moves the active endpoint; both horizontal and spatial navigation use the same `moveTo` operation. Rendering and quote extraction consume the resulting contiguous range. Level changes end extension at the active unit. Rejected invisible targets restore the full selection state, including extension and level history.
+
 `rendering.ts` applies highlighting to rendered lines and formats original source as a quote.
 
 ## Local session tests

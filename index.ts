@@ -65,7 +65,7 @@ export default function quoteExtension(pi: ExtensionAPI) {
             const headingLines = visibleWidth(heading) <= width ? [heading]
               : [...wrapTextWithAnsi(title, Math.max(1, width)),
                 ...(levelHints ? wrapTextWithAnsi(levelHints, Math.max(1, width)) : [])];
-            const movement = navigation;
+            const movement = mode === "text" ? navigation + separator + hint("Shift+move", "Extend") : navigation;
             const actions = [hint("Enter", mode === "message" ? "Continue" : "Quote"), hint("Esc", "Cancel")].join(separator);
             const combined = movement + separator + actions;
             const hints = visibleWidth(combined) <= width ? [combined]
@@ -182,7 +182,7 @@ export default function quoteExtension(pi: ExtensionAPI) {
               layouts.set(block, layout);
               lines = layout.lines;
             }
-            const range = selection.current;
+            const range = selection.range;
             if (painted?.layout === layout && painted.range === range && painted.anchor === selection.anchor && painted.mode === mode)
               return painted.lines;
             const whole = mode === "message" || range.start <= block.start && range.end >= block.end;
@@ -209,7 +209,7 @@ export default function quoteExtension(pi: ExtensionAPI) {
         }
         reveal(true);
       }
-      function moveVertical(direction: -1 | 1) {
+      function moveVertical(direction: -1 | 1, extend = false) {
         ensureLayouts();
         const blocks = targets[index].blocks;
         const currentLayouts = blocks.map(block => layouts.get(block)!);
@@ -234,7 +234,7 @@ export default function quoteExtension(pi: ExtensionAPI) {
         if (!anchor) return;
         goalColumn ??= anchor.column;
         const target = verticalUnit(spatial.rows, selection.current, anchor.row, goalColumn, direction);
-        if (target) changeSelection(() => selection.selectUnit(target.unit, target.cell.start));
+        changeSelection(() => selection.moveTo(target?.unit ?? selection.current, { extend, anchor: target?.cell.start }));
       }
       function canHighlight(range: Range) {
         return targets[index].blocks.some(block => {
@@ -246,14 +246,14 @@ export default function quoteExtension(pi: ExtensionAPI) {
       }
       function changeSelection(change: () => void) {
         ensureLayouts();
-        const before: Range = selection.current;
+        const before = selection.range;
         const anchorBefore = selection.anchor;
+        const rollback = selection.checkpoint();
         change();
-        if (selection.current === before && selection.anchor === anchorBefore) return;
+        if (selection.range === before && selection.anchor === anchorBefore) return;
         // Do not silently select invisible markup (e.g. a hidden link URL).
         if (!canHighlight(selection.current)) {
-          selection.current = before;
-          selection.anchor = anchorBefore;
+          rollback();
           ctx.ui.notify("That range has no selectable rendered text.", "info");
           return;
         }
@@ -270,8 +270,11 @@ export default function quoteExtension(pi: ExtensionAPI) {
         }
         try {
           const key = (name: Parameters<typeof matchesKey>[1]) => matchesKey(data, name);
-          const left = key("h") || key("left"), right = key("l") || key("right");
-          const up = key("k") || key("up"), down = key("j") || key("down");
+          const extendLeft = key("shift+h") || key("shift+left"), extendRight = key("shift+l") || key("shift+right");
+          const extendUp = key("shift+k") || key("shift+up"), extendDown = key("shift+j") || key("shift+down");
+          const extend = extendLeft || extendRight || extendUp || extendDown;
+          const left = key("h") || key("left") || extendLeft, right = key("l") || key("right") || extendRight;
+          const up = key("k") || key("up") || extendUp, down = key("j") || key("down") || extendDown;
           if (key("ctrl+c")) finish();
           else if (key("escape")) {
             if (mode === "message") finish();
@@ -289,13 +292,13 @@ export default function quoteExtension(pi: ExtensionAPI) {
               reveal();
             }
             else finish(true);
-          } else if (mode === "message" && (left || up || right || down)) {
+          } else if (mode === "message" && !extend && (left || up || right || down)) {
             index = Math.max(0, Math.min(targets.length - 1, index + (left || up ? -1 : 1)));
             choose();
           } else if (mode === "text" && (left || right)) {
             goalColumn = undefined;
-            changeSelection(() => selection.moveUnit(left ? -1 : 1));
-          } else if (mode === "text" && (up || down)) moveVertical(up ? -1 : 1);
+            changeSelection(() => selection.moveUnit(left ? -1 : 1, { extend }));
+          } else if (mode === "text" && (up || down)) moveVertical(up ? -1 : 1, extend);
           else if (mode === "text" && (key("tab") || key("shift+tab"))) {
             goalColumn = undefined;
             changeSelection(() => key("tab") ? selection.shrink() : selection.expand());

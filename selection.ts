@@ -78,8 +78,10 @@ export function tableRows(source: string): Range[] {
 
 export class SmartSelection {
   readonly ranges: Range[] = [];
+  // The active unit and its rendered caret drive navigation, not the quoted range.
   current: Range;
   anchor = 0;
+  private extension: { origin: Range; range: Range } | undefined;
   private history: Range[] = [];
   private unitsByKind = new Map<string, Range[]>();
   private unitIndexes = new Map<Range, number>();
@@ -186,22 +188,37 @@ export class SmartSelection {
     }
     this.anchor = this.unitsByKind.get("word")?.[0]?.start ?? 0;
   }
-  get text() { return this.source.slice(this.current.start, this.current.end); }
+  get range() { return this.extension?.range ?? this.current; }
+  get text() { return this.source.slice(this.range.start, this.range.end); }
+  checkpoint() {
+    const { current, anchor, extension } = this;
+    const history = [...this.history];
+    return () => {
+      this.current = current;
+      this.anchor = anchor;
+      this.extension = extension;
+      this.history = history;
+    };
+  }
   get units(): readonly Range[] {
     return this.unitsByKind.get(this.current.kind)!;
   }
   get unitPosition() {
     const units = this.units;
     const index = this.unitIndexes.get(this.current)!;
-    return { kind: this.current.kind, index: index + 1, total: units.length };
+    const origin = this.extension ? this.unitIndexes.get(this.extension.origin)! : index;
+    const position = origin === index ? index + 1 : `${Math.min(origin, index) + 1}–${Math.max(origin, index) + 1}`;
+    return { kind: this.current.kind, index: position, total: units.length };
   }
-  reset() { this.current = this.ranges[0]; this.history = []; }
+  reset() { this.current = this.ranges[0]; this.history = []; this.extension = undefined; }
   expand() {
+    this.extension = undefined;
     const parent = this.ranges.filter(r => contains(r, this.current) && level(r) > level(this.current))
       .sort((a, b) => level(a) - level(b) || size(a) - size(b))[0];
     if (parent) { this.history.push(this.current); this.current = parent; }
   }
   shrink() {
+    this.extension = undefined;
     const previous = this.history.pop();
     if (previous) { this.current = previous; return; }
     const child = this.ranges.filter(r => contains(this.current, r) && level(r) < level(this.current)
@@ -209,14 +226,20 @@ export class SmartSelection {
       .sort((a, b) => level(b) - level(a) || size(a) - size(b))[0];
     if (child) this.current = child;
   }
-  moveUnit(direction: number) {
-    const units = this.units;
+  moveUnit(direction: number, options: { extend?: boolean } = {}) {
     const index = this.unitIndexes.get(this.current)!;
-    const target = units[index + direction];
-    if (target) this.selectUnit(target);
+    this.moveTo(this.units[index + direction] ?? this.current, options);
   }
-  selectUnit(target: Range, anchor?: number) {
+  moveTo(target: Range, { extend = false, anchor }: { extend?: boolean; anchor?: number } = {}) {
     if (target.kind !== this.current.kind || !this.unitIndexes.has(target)) return;
+    if (target === this.current && (anchor === undefined || anchor === this.anchor)) {
+      if (!extend) this.extension = undefined;
+      return;
+    }
+    const origin = this.extension?.origin ?? this.current;
+    this.extension = extend ? { origin, range: {
+      start: Math.min(origin.start, target.start), end: Math.max(origin.end, target.end), kind: target.kind,
+    } } : undefined;
     this.current = target;
     this.anchor = anchor ?? (target.kind === "word" ? target.start
       : this.unitsByKind.get("word")?.find(r => contains(target, r))?.start ?? target.start);

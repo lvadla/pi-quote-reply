@@ -89,6 +89,35 @@ test("Mixed Markdown blocks, list items, code lines, and tables", () => {
   assert.equal(blockModel.current.kind, "code line");
 });
 
+test("Extending selection includes preceding list items in source order", () => {
+  const source = "- First item\n- Second item\n- Third item";
+  const model = new SmartSelection(source);
+  model.shrink(); // Whole message to list block.
+  model.shrink(); // List block to first item.
+  model.moveUnit(1);
+  model.moveUnit(1);
+
+  model.moveUnit(-1, { extend: true });
+  assert.equal(model.text, "- Second item\n- Third item");
+  model.moveUnit(-1, { extend: true });
+  assert.equal(model.text, source);
+});
+
+test("Reversing extension shrinks the range toward its starting item", () => {
+  const model = new SmartSelection("- First item\n- Second item\n- Third item");
+  model.shrink();
+  model.shrink();
+  model.moveUnit(1);
+  model.moveUnit(1);
+  model.moveUnit(-1, { extend: true });
+  model.moveUnit(-1, { extend: true });
+
+  model.moveUnit(1, { extend: true });
+  assert.equal(model.text, "- Second item\n- Third item");
+  model.moveUnit(1, { extend: true });
+  assert.equal(model.text, "- Third item");
+});
+
 test("Horizontal navigation keeps its level and stops at boundaries", () => {
   for (const source of [
     "Hello",
